@@ -1,0 +1,12 @@
+{
+  "name": "ideaweave",
+  "version": "0.1.0",
+  "description": "AI canvas for visual idea generation, branching, and content creation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js --open"
+  },
+  "keywords": ["ai", "canvas", "content-creation", "branching", "agent"],
+  "license": "MIT"
+}

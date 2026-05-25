@@ -1,0 +1,176 @@
+{
+  "name": "ideaweave",
+  "description": "AI Canvas for visual idea generation, branching, and content creation. Create nodes, generate AI content, branch variations, and visualize relationships on an infinite canvas.",
+  "version": "0.1.0",
+  "tools": [
+    {
+      "name": "canvas_get_state",
+      "description": "Get the full canvas state including all nodes and edges",
+      "inputSchema": { "type": "object", "properties": {} },
+      "endpoint": { "method": "GET", "path": "/api/canvas" }
+    },
+    {
+      "name": "canvas_list_nodes",
+      "description": "List all nodes on the canvas",
+      "inputSchema": { "type": "object", "properties": {} },
+      "endpoint": { "method": "GET", "path": "/api/nodes" }
+    },
+    {
+      "name": "canvas_get_node",
+      "description": "Get a specific node by ID",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "Node ID" }
+        },
+        "required": ["id"]
+      },
+      "endpoint": { "method": "GET", "path": "/api/nodes/{id}" }
+    },
+    {
+      "name": "canvas_create_node",
+      "description": "Create a new node on the canvas. Types: idea (freeform notes), text (AI text generation), image (AI image generation), social (social media content), blog (blog post content)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["idea", "text", "image", "social", "blog"],
+            "description": "Node type"
+          },
+          "title": { "type": "string", "description": "Node title" },
+          "prompt": { "type": "string", "description": "Prompt or content for the node" },
+          "x": { "type": "number", "description": "X position on canvas" },
+          "y": { "type": "number", "description": "Y position on canvas" },
+          "parentId": { "type": "string", "description": "ID of parent node to connect to" }
+        },
+        "required": ["type"]
+      },
+      "endpoint": { "method": "POST", "path": "/api/nodes" }
+    },
+    {
+      "name": "canvas_update_node",
+      "description": "Update an existing node's properties (title, prompt, position, etc.)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "Node ID to update" },
+          "title": { "type": "string" },
+          "prompt": { "type": "string" },
+          "x": { "type": "number" },
+          "y": { "type": "number" }
+        },
+        "required": ["id"]
+      },
+      "endpoint": { "method": "PATCH", "path": "/api/nodes/{id}" }
+    },
+    {
+      "name": "canvas_delete_node",
+      "description": "Delete a node and its connections from the canvas",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "Node ID to delete" }
+        },
+        "required": ["id"]
+      },
+      "endpoint": { "method": "DELETE", "path": "/api/nodes/{id}" }
+    },
+    {
+      "name": "canvas_generate",
+      "description": "Trigger AI generation for a node. The node must have a prompt. Uses the configured AI provider (Anthropic/OpenAI/Ollama). Parent context from connected nodes flows automatically.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "Node ID to generate for" }
+        },
+        "required": ["id"]
+      },
+      "endpoint": { "method": "POST", "path": "/api/nodes/{id}/generate" }
+    },
+    {
+      "name": "canvas_branch",
+      "description": "Branch from an existing node, creating N child nodes with AI-generated variations. Each variation takes a different creative angle. All generate in parallel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "Parent node ID to branch from" },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 3,
+            "description": "Number of variations to generate"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["text", "image", "social", "blog"],
+            "description": "Type for child nodes (defaults to parent's type)"
+          },
+          "promptTemplate": {
+            "type": "string",
+            "description": "Custom prompt template for children (overrides default variation prompt)"
+          }
+        },
+        "required": ["id"]
+      },
+      "endpoint": { "method": "POST", "path": "/api/nodes/{id}/branch" }
+    },
+    {
+      "name": "canvas_fan_out",
+      "description": "Create a root idea node with the given prompt, then generate N child variations from it. Great for exploring multiple angles on a topic from scratch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "description": "The starting prompt or idea" },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 3,
+            "description": "Number of variations"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["text", "image", "social", "blog"],
+            "default": "text",
+            "description": "Type for generated nodes"
+          },
+          "title": { "type": "string", "description": "Title for the root node" }
+        },
+        "required": ["prompt"]
+      },
+      "endpoint": { "method": "POST", "path": "/api/fan-out" }
+    },
+    {
+      "name": "canvas_create_edge",
+      "description": "Create a connection between two nodes to show relationship and enable context flow",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "Source node ID" },
+          "to": { "type": "string", "description": "Target node ID" }
+        },
+        "required": ["from", "to"]
+      },
+      "endpoint": { "method": "POST", "path": "/api/edges" }
+    },
+    {
+      "name": "canvas_configure",
+      "description": "Update AI provider configuration (provider, model, API keys, Ollama URL)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "enum": ["openclaw", "anthropic", "openai", "ollama"] },
+          "openclawModel": { "type": "string", "description": "Optional model override for OpenClaw (provider/model). Blank = the agent's selected default." },
+          "openclawMode": { "type": "string", "enum": ["auto", "gateway", "local"], "description": "OpenClaw routing: auto prefers the warm gateway (~5s) and falls back to local cold-start (~100s)." },
+          "apiKey": { "type": "string" },
+          "model": { "type": "string" },
+          "imageApiKey": { "type": "string" },
+          "ollamaUrl": { "type": "string" }
+        }
+      },
+      "endpoint": { "method": "PATCH", "path": "/api/config" }
+    }
+  ]
+}

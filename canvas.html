@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IdeaWeave — AI Canvas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<style>
+  :root {
+    --bg: #0c0c0e;
+    --surface: #141417;
+    --surface2: #1a1a1e;
+    --surface3: #222227;
+    --border: #232328;
+    --border-hover: #34343c;
+    --text: #ededf0;
+    --text-dim: #8b8b94;
+    --text-faint: #5d5d66;
+    --accent: #e0a44d;
+    --accent-hover: #f0bd72;
+    --accent-dim: rgba(224,164,77,0.13);
+    --accent-ink: #1c1404;
+    --green: #5fcf80;
+    --red: #e5645f;
+    /* muted node-type hues — read as one restrained family */
+    --t-idea: #e0a44d;
+    --t-text: #9aa1ac;
+    --t-image: #d294b0;
+    --t-social: #7ba6db;
+    --t-blog: #84c39c;
+    --font: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 28px rgba(0,0,0,0.45);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); overflow: hidden; height: 100vh; -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+
+  .icon { display: inline-block; vertical-align: middle; flex: none; }
+
+  #canvas { position: absolute; inset: 0; cursor: grab; }
+  #canvas.grabbing { cursor: grabbing; }
+  #canvas-inner { position: absolute; transform-origin: 0 0; }
+
+  #connections-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .connection-line { fill: none; stroke: var(--border-hover); stroke-width: 1.5; }
+  .connection-line.active { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; animation: dashFlow 0.7s linear infinite; }
+  @keyframes dashFlow { to { stroke-dashoffset: -9; } }
+
+  .node {
+    position: absolute; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; min-width: 320px; max-width: 420px;
+    box-shadow: var(--shadow); transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+  }
+  .node:hover { border-color: var(--border-hover); }
+  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 5px var(--accent-dim), var(--shadow); }
+  .node.loading-node { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .node-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 12px 11px 14px; border-bottom: 1px solid var(--border);
+    cursor: move; user-select: none; border-radius: 14px 14px 0 0;
+  }
+  .node-type-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 10px; font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim);
+  }
+  .badge-text  { color: var(--t-text);  }
+  .badge-image { color: var(--t-image); }
+  .badge-idea  { color: var(--t-idea);  }
+  .badge-social{ color: var(--t-social);}
+  .badge-blog  { color: var(--t-blog);  }
+  .node-type-badge .badge-name { color: var(--text-dim); }
+
+  .node-actions { display: flex; gap: 1px; align-items: center; }
+  .node-btn {
+    background: none; border: none; color: var(--text-faint); cursor: pointer;
+    width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, color 0.15s;
+  }
+  .node-btn:hover { background: var(--surface3); color: var(--text); }
+
+  .node-body { padding: 14px; }
+  .node-title {
+    font-size: 14px; font-weight: 600; margin-bottom: 10px; letter-spacing: -0.01em;
+    outline: none; width: 100%; background: none; border: none; color: var(--text);
+  }
+  .node-title::placeholder { color: var(--text-faint); }
+  .node-prompt {
+    width: 100%; min-height: 62px; padding: 10px 12px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 9px;
+    color: var(--text); font-size: 13px; font-family: inherit; line-height: 1.55;
+    resize: vertical; outline: none; transition: border-color 0.18s, background 0.18s;
+  }
+  .node-prompt:focus { border-color: var(--border-hover); background: var(--surface3); }
+  .node-prompt::placeholder { color: var(--text-faint); }
+
+  .node-output {
+    margin-top: 10px; padding: 11px 12px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 9px;
+    font-size: 13px; line-height: 1.65; max-height: 300px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .node-output img { max-width: 100%; border-radius: 7px; margin-top: 4px; display: block; }
+  .node-output::-webkit-scrollbar { width: 5px; }
+  .node-output::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 3px; }
+
+  .node-footer {
+    padding: 10px 14px; border-top: 1px solid var(--border);
+    display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+  }
+  .gen-btn {
+    padding: 7px 13px; border-radius: 8px; border: 1px solid transparent;
+    font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s;
+    display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
+  }
+  .gen-btn-primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .gen-btn-primary:hover { background: var(--accent-hover); }
+  .gen-btn-secondary { background: var(--surface2); color: var(--text-dim); border-color: var(--border); }
+  .gen-btn-secondary:hover { background: var(--surface3); color: var(--text); }
+  .gen-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .gen-btn-fan {
+    background: var(--accent-dim); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .gen-btn-fan:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+  .fan-count-input {
+    width: 38px; padding: 5px 6px; text-align: center;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 7px;
+    color: var(--text); font-size: 12px; font-weight: 500; font-family: var(--mono); outline: none;
+  }
+  .fan-count-input:focus { border-color: var(--border-hover); }
+
+  .port {
+    position: absolute; width: 11px; height: 11px;
+    background: var(--surface3); border: 2px solid var(--border-hover);
+    border-radius: 50%; cursor: crosshair; transition: all 0.15s; z-index: 10;
+  }
+  .port:hover { background: var(--accent); border-color: var(--accent); transform: translateY(-50%) scale(1.35); }
+  .port-out { right: -6px; top: 50%; transform: translateY(-50%); }
+  .port-in { left: -6px; top: 50%; transform: translateY(-50%); }
+
+  #toolbar {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 6px; display: flex; gap: 2px; z-index: 100; align-items: center;
+    box-shadow: var(--shadow);
+  }
+  .toolbar-btn {
+    padding: 9px 13px; border-radius: 11px; border: none;
+    background: none; color: var(--text-dim); cursor: pointer;
+    font-size: 13px; font-weight: 500; transition: all 0.15s;
+    display: flex; align-items: center; gap: 7px; white-space: nowrap;
+  }
+  .toolbar-btn:hover { background: var(--surface3); color: var(--text); }
+  .toolbar-btn.icon-only { padding: 9px; }
+  .toolbar-divider { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  #brand {
+    display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px;
+    color: var(--text); font-weight: 600; font-size: 13.5px; letter-spacing: -0.02em; user-select: none;
+  }
+  #brand .icon { color: var(--accent); }
+
+  #settings-panel {
+    position: fixed; top: 0; right: -420px; width: 384px; height: 100vh;
+    background: var(--surface); border-left: 1px solid var(--border);
+    z-index: 200; transition: right 0.32s cubic-bezier(0.22,1,0.36,1); overflow-y: auto; padding: 24px;
+  }
+  #settings-panel.open { right: 0; }
+  .settings-title { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .setting-group { margin-bottom: 20px; }
+  .setting-label { font-family: var(--mono); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); margin-bottom: 8px; }
+  .setting-input {
+    width: 100%; padding: 10px 12px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 9px;
+    color: var(--text); font-size: 13px; font-family: inherit; outline: none; transition: border-color 0.15s;
+  }
+  .setting-input:focus { border-color: var(--border-hover); }
+  .setting-select {
+    width: 100%; padding: 10px 12px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 9px;
+    color: var(--text); font-size: 13px; outline: none; -webkit-appearance: none; cursor: pointer;
+  }
+
+  #minimap {
+    position: fixed; bottom: 84px; right: 20px;
+    width: 184px; height: 122px;
+    background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 12px;
+    z-index: 100; overflow: hidden; box-shadow: var(--shadow);
+  }
+  .minimap-node { position: absolute; background: var(--text-dim); border-radius: 2px; opacity: 0.5; }
+  .minimap-viewport { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; background: var(--accent-dim); }
+
+  .context-menu {
+    position: fixed; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 6px; z-index: 300; min-width: 204px;
+    box-shadow: var(--shadow);
+  }
+  .context-item {
+    padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; color: var(--text);
+    display: flex; align-items: center; gap: 10px; transition: background 0.1s;
+  }
+  .context-item .icon { color: var(--text-dim); }
+  .context-item:hover { background: var(--surface3); }
+  .context-sep { height: 1px; background: var(--border); margin: 5px 8px; }
+
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--border-hover); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .pill {
+    position: fixed; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 9px;
+    padding: 6px 11px; font-size: 12px; color: var(--text-dim); z-index: 100;
+    font-family: var(--mono); letter-spacing: 0.01em;
+  }
+  #zoom-indicator { top: 20px; left: 20px; }
+  #agent-status {
+    top: 20px; right: 20px; display: flex; align-items: center; gap: 7px; font-family: var(--font);
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .status-dot.connected { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent); }
+  .status-dot.disconnected { background: var(--red); }
+
+  .toast {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--surface); border: 1px solid var(--border-hover); border-radius: 11px;
+    padding: 10px 18px; font-size: 13px; z-index: 500; color: var(--text);
+    box-shadow: var(--shadow); animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity:0; transform: translateX(-50%) translateY(-10px); } }
+
+  #help-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center; z-index: 400;
+  }
+  .help-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    padding: 30px 32px; max-width: 560px; width: 90%; max-height: 80vh; overflow-y: auto;
+    box-shadow: var(--shadow);
+  }
+  .help-card h2 { font-size: 20px; margin-bottom: 6px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+  .help-card h2 .icon { color: var(--accent); }
+  .help-card h3 { font-size: 11px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.08em; margin: 22px 0 8px; color: var(--text-faint); font-weight: 500; }
+  .help-card p { font-size: 13px; color: var(--text-dim); line-height: 1.75; margin-bottom: 6px; }
+  .help-card kbd { background: var(--surface2); padding: 2px 7px; border-radius: 5px; font-size: 11px; font-family: var(--mono); border: 1px solid var(--border); color: var(--text); }
+  .help-card code { background: var(--bg); padding: 11px 13px; border: 1px solid var(--border); border-radius: 9px; font-size: 11px; font-family: var(--mono); display: block; margin: 6px 0; white-space: pre-wrap; color: var(--t-blog); line-height: 1.6; }
+
+  /* Per-node generation status + errors */
+  .node.error-node { border-color: color-mix(in srgb, var(--red) 60%, var(--border)); }
+  .node-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); }
+  .gen-mode { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); background: var(--accent-dim); padding: 2px 6px; border-radius: 5px; }
+  .gen-elapsed { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
+  .node-error { flex-basis: 100%; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--red); line-height: 1.4; margin-bottom: 2px; }
+  .node-error .icon { flex: none; }
+  .gen-btn-retry { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 30%, transparent); }
+  .gen-btn-retry:hover { background: color-mix(in srgb, var(--red) 26%, transparent); }
+
+  /* Live activity log panel */
+  .toolbar-btn.live-on { color: var(--accent); background: var(--accent-dim); }
+  #logpanel {
+    position: fixed; bottom: 88px; left: 20px; width: 380px; max-height: 280px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 13px; z-index: 110;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .logpanel-head {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; letter-spacing: -0.01em;
+  }
+  .logpanel-head .icon { color: var(--accent); }
+  .logpanel-head .spacer { flex: 1; }
+  .logpanel-head button { background: none; border: none; color: var(--text-faint); cursor: pointer; font-family: var(--mono); font-size: 11px; padding: 3px 6px; border-radius: 6px; display: flex; align-items: center; gap: 4px; }
+  .logpanel-head button:hover { background: var(--surface3); color: var(--text); }
+  .logpanel-body { overflow-y: auto; padding: 6px 0; }
+  .logpanel-body::-webkit-scrollbar { width: 6px; }
+  .logpanel-body::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 3px; }
+  .log-row { display: flex; gap: 9px; padding: 4px 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; align-items: baseline; }
+  .log-row .log-time { color: var(--text-faint); flex: none; }
+  .log-row .log-msg { color: var(--text-dim); word-break: break-word; }
+  .log-row.lv-success .log-msg { color: var(--green); }
+  .log-row.lv-error .log-msg { color: var(--red); }
+  .log-row.lv-warn .log-msg { color: var(--accent); }
+  .log-empty { padding: 18px 14px; font-size: 12px; color: var(--text-faint); text-align: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const e = React.createElement;
+const { useState, useRef, useCallback, useEffect, useMemo } = React;
+
+const genId = () => Math.random().toString(36).slice(2, 10);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// ---- Icons (Lucide, MIT — inlined so the app stays dependency-free) ----
+const ICONS = {
+  lightbulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  type: '<path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  social: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+  blog: '<path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/>',
+  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  branch: '<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  sparkles: '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
+  waypoints: '<path d="m10.586 5.414-5.172 5.172"/><path d="m18.586 13.414-5.172 5.172"/><path d="M6 12h12"/><circle cx="12" cy="20" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="4" cy="12" r="2"/>',
+  activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  retry: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+};
+
+function Icon({ name, size = 16, stroke = 1.75, style }) {
+  return e('svg', {
+    className: 'icon', width: size, height: size, viewBox: '0 0 24 24',
+    fill: 'none', stroke: 'currentColor', strokeWidth: stroke,
+    strokeLinecap: 'round', strokeLinejoin: 'round', style,
+    dangerouslySetInnerHTML: { __html: ICONS[name] || '' },
+  });
+}
+const TYPE_ICON = { idea: 'lightbulb', text: 'type', image: 'image', social: 'social', blog: 'blog' };
+
+// Ticking elapsed-seconds counter (mounted only while a node is generating).
+function Elapsed({ since }) {
+  const [, force] = useState(0);
+  useEffect(() => { const t = setInterval(() => force(x => x + 1), 500); return () => clearInterval(t); }, []);
+  if (!since) return '';
+  return `${((Date.now() - since) / 1000).toFixed(0)}s`;
+}
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour12: false });
+
+// Detect if running via server or standalone
+const IS_SERVER = location.port && location.protocol.startsWith('http');
+const API_BASE = IS_SERVER ? `${location.origin}/api` : null;
+const WS_URL = IS_SERVER ? `ws://${location.host}` : null;
+
+// ---- API helpers (client-side, for standalone mode) ----
+async function callTextAPI(prompt, config, parentContext) {
+  const fullPrompt = parentContext
+    ? `Context from parent idea:\n${parentContext}\n\n---\nNew request: ${prompt}`
+    : prompt;
+
+  if (config.provider === 'openclaw') {
+    throw new Error('OpenClaw runs through the local server — start IdeaWeave with `node server.js` and open the served URL.');
+  } else if (config.provider === 'anthropic') {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': config.apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({ model: config.model || 'claude-sonnet-4-20250514', max_tokens: 1024, messages: [{ role: 'user', content: fullPrompt }] }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    return data.content[0].text;
+  } else if (config.provider === 'openai') {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${config.apiKey}` },
+      body: JSON.stringify({ model: config.model || 'gpt-4o', messages: [{ role: 'user', content: fullPrompt }] }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    return data.choices[0].message.content;
+  } else if (config.provider === 'ollama') {
+    const res = await fetch((config.ollamaUrl || 'http://localhost:11434') + '/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: config.model || 'llama3', prompt: fullPrompt, stream: false }),
+    });
+    const data = await res.json();
+    return data.response;
+  }
+  throw new Error('No provider configured');
+}
+
+async function callImageAPI(prompt, config) {
+  const res = await fetch('https://api.openai.com/v1/images/generations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${config.imageApiKey || config.apiKey}` },
+    body: JSON.stringify({ model: 'dall-e-3', prompt, n: 1, size: '1024x1024', response_format: 'url' }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.data[0].url;
+}
+
+// ---- Canvas Node ----
+function CanvasNode({ node, selected, onSelect, onDragStart, onUpdate, onDelete, onBranch, onConnect, onFanOut }) {
+  const badges = { text: 'badge-text', image: 'badge-image', idea: 'badge-idea', social: 'badge-social', blog: 'badge-blog' };
+  const [fanCount, setFanCount] = useState(3);
+
+  return e('div', {
+    className: `node ${selected ? 'selected' : ''} ${node.loading ? 'loading-node' : ''} ${node.error && !node.loading ? 'error-node' : ''}`,
+    style: { left: node.x, top: node.y },
+    onClick: (ev) => { ev.stopPropagation(); onSelect(node.id); },
+  },
+    e('div', { className: 'port port-in', onMouseUp: () => onConnect(node.id, 'in'), title: 'Drop connection here' }),
+    e('div', { className: 'port port-out', onMouseDown: (ev) => { ev.stopPropagation(); onConnect(node.id, 'out'); }, title: 'Drag to connect' }),
+    // Header
+    e('div', { className: 'node-header', onMouseDown: (ev) => { ev.stopPropagation(); onDragStart(ev, node.id); } },
+      e('span', { className: `node-type-badge ${badges[node.type] || 'badge-text'}` },
+        e(Icon, { name: TYPE_ICON[node.type] || 'type', size: 13 }),
+        e('span', { className: 'badge-name' }, node.type),
+      ),
+      e('div', { className: 'node-actions' },
+        e('button', { className: 'node-btn', title: 'Branch', onClick: (ev) => { ev.stopPropagation(); onBranch(node.id); } }, e(Icon, { name: 'branch', size: 15 })),
+        e('button', { className: 'node-btn', title: 'Duplicate', onClick: (ev) => { ev.stopPropagation(); onBranch(node.id, true); } }, e(Icon, { name: 'copy', size: 15 })),
+        e('button', { className: 'node-btn', title: 'Delete', onClick: (ev) => { ev.stopPropagation(); onDelete(node.id); } }, e(Icon, { name: 'x', size: 16 })),
+      ),
+    ),
+    // Body
+    e('div', { className: 'node-body' },
+      e('input', { className: 'node-title', value: node.title, placeholder: 'Untitled', onChange: (ev) => onUpdate(node.id, { title: ev.target.value }) }),
+      e('textarea', {
+        className: 'node-prompt', value: node.prompt,
+        placeholder: node.type === 'idea' ? 'Write your idea here...' : node.type === 'social' ? 'Describe the social post...' : node.type === 'blog' ? 'Describe the blog post topic...' : node.type === 'image' ? 'Describe the image...' : 'Enter your prompt...',
+        onChange: (ev) => onUpdate(node.id, { prompt: ev.target.value }),
+      }),
+      node.output && e('div', { className: 'node-output' },
+        node.outputType === 'image' ? e('img', { src: node.output, alt: 'Generated' }) : node.output,
+      ),
+    ),
+    // Footer
+    e('div', { className: 'node-footer' },
+      node.loading
+        ? e('span', { className: 'node-status' },
+            e('span', { className: 'spinner' }),
+            'Generating',
+            node.genMode && e('span', { className: 'gen-mode' }, node.genMode),
+            node.genStartedAt && e('span', { className: 'gen-elapsed' }, e(Elapsed, { since: node.genStartedAt })),
+          )
+        : [
+            node.error && e('span', { key: 'err', className: 'node-error', title: node.error },
+              e(Icon, { name: 'alert', size: 13 }),
+              node.error.length > 64 ? node.error.slice(0, 64) + '…' : node.error,
+            ),
+            (node.type !== 'idea') && e('button', { key: 'gen', className: `gen-btn ${node.error ? 'gen-btn-retry' : 'gen-btn-primary'}`, onClick: () => onUpdate(node.id, { action: 'generate' }) }, e(Icon, { name: node.error ? 'retry' : 'play', size: 13 }), node.error ? 'Retry' : 'Generate'),
+            // Fan-out controls
+            e('span', { key: 'fan-group', style: { display: 'flex', alignItems: 'center', gap: 4 } },
+              e('button', { className: 'gen-btn gen-btn-fan', onClick: () => onFanOut(node.id, fanCount), title: `Generate ${fanCount} branching variations` }, e(Icon, { name: 'sparkles', size: 13 }), `×${fanCount}`),
+              e('input', {
+                className: 'fan-count-input', type: 'number', min: 2, max: 10, value: fanCount,
+                onChange: (ev) => setFanCount(clamp(parseInt(ev.target.value) || 2, 2, 10)),
+                onClick: (ev) => ev.stopPropagation(),
+              }),
+            ),
+          ].filter(Boolean),
+    ),
+  );
+}
+
+// ---- Main App ----
+function App() {
+  const [nodes, setNodes] = useState([]);
+  const [edges, setEdges] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [dragging, setDragging] = useState(null);
+  const [panning, setPanning] = useState(false);
+  const [connecting, setConnecting] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [logs, setLogs] = useState([]);
+  const [logOpen, setLogOpen] = useState(false);
+  const [config, setConfig] = useState({
+    provider: 'anthropic', apiKey: '', model: 'claude-sonnet-4-20250514',
+    imageProvider: 'openai', imageApiKey: '', ollamaUrl: 'http://localhost:11434',
+    openclawModel: '',
+  });
+
+  const canvasRef = useRef(null);
+  const wsRef = useRef(null);
+  const logBodyRef = useRef(null);
+  const panStart = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
+  const dragStart = useRef({ x: 0, y: 0, nodeX: 0, nodeY: 0 });
+  // Use refs for current state in WS handler
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  useEffect(() => { nodesRef.current = nodes; }, [nodes]);
+  useEffect(() => { edgesRef.current = edges; }, [edges]);
+  // Keep the log panel pinned to the newest entry.
+  useEffect(() => { if (logOpen && logBodyRef.current) logBodyRef.current.scrollTop = logBodyRef.current.scrollHeight; }, [logs, logOpen]);
+
+  // ---- WebSocket connection ----
+  useEffect(() => {
+    if (!WS_URL) return;
+    let ws;
+    let reconnectTimer;
+
+    function connect() {
+      ws = new WebSocket(WS_URL);
+      wsRef.current = ws;
+
+      ws.onopen = () => setWsConnected(true);
+      ws.onclose = () => {
+        setWsConnected(false);
+        reconnectTimer = setTimeout(connect, 2000);
+      };
+      ws.onerror = () => ws.close();
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          switch (msg.type) {
+            case 'init':
+              setNodes(msg.nodes || []);
+              setEdges(msg.edges || []);
+              if (msg.logs) setLogs(msg.logs);
+              break;
+            case 'log':
+              setLogs(prev => [...prev.slice(-199), msg]);
+              break;
+            case 'node_created':
+              setNodes(prev => {
+                if (prev.find(n => n.id === msg.node.id)) return prev;
+                return [...prev, msg.node];
+              });
+              break;
+            case 'node_updated':
+              setNodes(prev => prev.map(n => n.id === msg.node.id ? msg.node : n));
+              break;
+            case 'node_deleted':
+              setNodes(prev => prev.filter(n => n.id !== msg.id));
+              setEdges(prev => prev.filter(e => e.from !== msg.id && e.to !== msg.id));
+              break;
+            case 'edge_created':
+              setEdges(prev => {
+                if (prev.find(e => e.id === msg.edge.id)) return prev;
+                return [...prev, msg.edge];
+              });
+              break;
+            case 'edge_deleted':
+              setEdges(prev => prev.filter(e => e.id !== msg.id));
+              break;
+          }
+        } catch(e) {}
+      };
+    }
+
+    connect();
+    return () => {
+      clearTimeout(reconnectTimer);
+      if (ws) ws.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!IS_SERVER) {
+      setShowHelp(true);
+      return;
+    }
+    // Adopt the server's provider config so the UI reflects what actually runs generation.
+    fetch(`${API_BASE}/config`).then(r => r.json()).then(c => {
+      setConfig(prev => ({
+        ...prev,
+        provider: c.provider || prev.provider,
+        model: c.model || prev.model,
+        ollamaUrl: c.ollamaUrl || prev.ollamaUrl,
+        openclawModel: c.openclawModel || '',
+      }));
+    }).catch(() => {});
+  }, []);
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2500);
+  }, []);
+
+  // Client-side log entry (standalone mode + local UI events; server pushes its own over WS).
+  const pushLog = useCallback((message, level = 'info', extra = {}) => {
+    setLogs(prev => [...prev.slice(-199), { ts: Date.now(), level, message, ...extra }]);
+    if (level === 'error') setLogOpen(true);
+  }, []);
+
+  // ---- Node operations ----
+  const addNode = useCallback((type, x, y, parentId, copyFrom) => {
+    if (IS_SERVER) {
+      // Let server handle it
+      fetch(`${API_BASE}/nodes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type, x, y, parentId,
+          title: copyFrom ? copyFrom.title + ' (copy)' : '',
+          prompt: copyFrom ? copyFrom.prompt : '',
+        }),
+      }).then(r => r.json()).then(node => setSelected(node.id));
+      return;
+    }
+
+    const id = genId();
+    const parentNode = parentId ? nodesRef.current.find(n => n.id === parentId) : null;
+    const newNode = {
+      id, type: type || 'text',
+      title: copyFrom ? copyFrom.title + ' (copy)' : '',
+      prompt: copyFrom ? copyFrom.prompt : '',
+      output: copyFrom ? copyFrom.output : '', outputType: copyFrom ? copyFrom.outputType : null,
+      x: x ?? (parentNode ? parentNode.x + 400 : 100 + Math.random() * 200),
+      y: y ?? (parentNode ? parentNode.y : 100 + Math.random() * 200),
+      loading: false,
+    };
+    setNodes(prev => [...prev, newNode]);
+    if (parentId) setEdges(prev => [...prev, { id: genId(), from: parentId, to: id }]);
+    setSelected(id);
+    return id;
+  }, []);
+
+  const updateNode = useCallback((id, updates) => {
+    if (updates.action === 'generate') {
+      delete updates.action;
+      generateForNode(id);
+      return;
+    }
+    if (IS_SERVER) {
+      fetch(`${API_BASE}/nodes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      // Optimistic update
+    }
+    setNodes(prev => prev.map(n => n.id === id ? { ...n, ...updates } : n));
+  }, []);
+
+  const deleteNode = useCallback((id) => {
+    if (IS_SERVER) {
+      fetch(`${API_BASE}/nodes/${id}`, { method: 'DELETE' });
+    }
+    setNodes(prev => prev.filter(n => n.id !== id));
+    setEdges(prev => prev.filter(e => e.from !== id && e.to !== id));
+    if (selected === id) setSelected(null);
+  }, [selected]);
+
+  const branchNode = useCallback((parentId, duplicate) => {
+    const parent = nodesRef.current.find(n => n.id === parentId);
+    if (!parent) return;
+    if (duplicate) {
+      addNode(parent.type, parent.x + 60, parent.y + 80, parentId, parent);
+    } else {
+      addNode(parent.type, parent.x + 400, parent.y + 40, parentId);
+    }
+  }, [addNode]);
+
+  // ---- Fan-out: generate N branching variations ----
+  const fanOut = useCallback(async (parentId, count) => {
+    const parent = nodesRef.current.find(n => n.id === parentId);
+    if (!parent) return;
+    if (!parent.prompt && !parent.output) {
+      showToast('Add a prompt or generate output first');
+      return;
+    }
+
+    if (IS_SERVER) {
+      showToast(`Generating ${count} variations...`);
+      try {
+        const res = await fetch(`${API_BASE}/nodes/${parentId}/branch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count }),
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        showToast(`Generated ${count} variations!`);
+      } catch(err) {
+        showToast('Error: ' + err.message);
+      }
+      return;
+    }
+
+    // Standalone mode: create child nodes and generate
+    if (!config.apiKey && config.provider !== 'ollama' && config.provider !== 'openclaw') {
+      setSettingsOpen(true);
+      showToast('Set your API key first');
+      return;
+    }
+
+    showToast(`Generating ${count} variations...`);
+    pushLog(`fan-out → ${count} variations (${config.provider})`, 'info');
+    const sourceContent = parent.output || parent.prompt;
+    const baseY = parent.y - ((count - 1) * 100);
+    const childIds = [];
+
+    for (let i = 0; i < count; i++) {
+      const id = genId();
+      const childNode = {
+        id, type: parent.type === 'idea' ? 'text' : parent.type,
+        title: `${parent.title || 'Branch'} #${i + 1}`,
+        prompt: `Create variation ${i + 1} of ${count}. Take a different creative angle each time.\n\nOriginal: ${sourceContent}`,
+        output: '', outputType: null,
+        x: parent.x + 420,
+        y: baseY + i * 200,
+        loading: true, error: null, genMode: config.provider, genStartedAt: Date.now(),
+      };
+      setNodes(prev => [...prev, childNode]);
+      setEdges(prev => [...prev, { id: genId(), from: parentId, to: id }]);
+      childIds.push(id);
+    }
+
+    // Generate all in parallel
+    const results = await Promise.allSettled(
+      childIds.map(async (childId, i) => {
+        const child = { ...nodesRef.current.find(n => n.id === childId) };
+        const startedAt = child.genStartedAt || Date.now();
+        let systemHint = '';
+        if (child.type === 'social') systemHint = 'You are a social media content expert. Write engaging, concise content optimized for social platforms. Include relevant hashtag suggestions.\n\n';
+        if (child.type === 'blog') systemHint = 'You are a professional blog writer. Write well-structured, engaging blog content.\n\n';
+
+        try {
+          if (child.type === 'image') {
+            const url = await callImageAPI(child.prompt, config);
+            setNodes(prev => prev.map(n => n.id === childId ? { ...n, output: url, outputType: 'image', loading: false, genMode: null, genStartedAt: null } : n));
+          } else {
+            const result = await callTextAPI(systemHint + child.prompt, config, sourceContent);
+            setNodes(prev => prev.map(n => n.id === childId ? { ...n, output: result, outputType: 'text', loading: false, genMode: null, genStartedAt: null } : n));
+          }
+          pushLog(`done ${child.title} in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`, 'success');
+        } catch (err) {
+          setNodes(prev => prev.map(n => n.id === childId ? { ...n, loading: false, error: err.message, genMode: null, genStartedAt: null } : n));
+          pushLog(`error ${child.title}: ${err.message}`, 'error');
+          throw err;
+        }
+      })
+    );
+
+    const failed = results.filter(r => r.status === 'rejected').length;
+    if (failed) showToast(`${count - failed}/${count} generated, ${failed} failed`);
+    else showToast(`All ${count} variations generated!`);
+  }, [config, showToast]);
+
+  // ---- Single node generation ----
+  const generateForNode = useCallback(async (id) => {
+    const node = nodesRef.current.find(n => n.id === id);
+    if (!node || !node.prompt.trim()) { showToast('Enter a prompt first'); return; }
+
+    if (IS_SERVER) {
+      setNodes(prev => prev.map(n => n.id === id ? { ...n, loading: true } : n));
+      try {
+        const res = await fetch(`${API_BASE}/nodes/${id}/generate`, { method: 'POST' });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+      } catch(err) {
+        setNodes(prev => prev.map(n => n.id === id ? { ...n, loading: false, error: err.message, genMode: null, genStartedAt: null } : n));
+        showToast('Error: ' + err.message);
+      }
+      return;
+    }
+
+    if (!config.apiKey && config.provider !== 'ollama' && config.provider !== 'openclaw') { setSettingsOpen(true); showToast('Set your API key first'); return; }
+    const startedAt = Date.now();
+    setNodes(prev => prev.map(n => n.id === id ? { ...n, loading: true, error: null, genMode: config.provider, genStartedAt: startedAt } : n));
+    pushLog(`generating ${id.slice(0, 6)} · ${node.type} · ${config.provider}`, 'info', { nodeId: id });
+
+    const parentEdge = edgesRef.current.find(e => e.to === id);
+    const parentNode = parentEdge ? nodesRef.current.find(n => n.id === parentEdge.from) : null;
+    const parentContext = parentNode?.output || parentNode?.prompt || '';
+
+    try {
+      if (node.type === 'image') {
+        const url = await callImageAPI(node.prompt, config);
+        setNodes(prev => prev.map(n => n.id === id ? { ...n, output: url, outputType: 'image', loading: false, genMode: null, genStartedAt: null } : n));
+      } else {
+        let hint = '';
+        if (node.type === 'social') hint = 'You are a social media content expert. Write engaging, concise content optimized for social platforms. Include relevant hashtag suggestions.\n\n';
+        if (node.type === 'blog') hint = 'You are a professional blog writer. Write well-structured, engaging blog content.\n\n';
+        const result = await callTextAPI(hint + node.prompt, config, parentContext);
+        setNodes(prev => prev.map(n => n.id === id ? { ...n, output: result, outputType: 'text', loading: false, genMode: null, genStartedAt: null } : n));
+      }
+      pushLog(`done ${id.slice(0, 6)} in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`, 'success', { nodeId: id });
+    } catch(err) {
+      setNodes(prev => prev.map(n => n.id === id ? { ...n, loading: false, error: err.message, genMode: null, genStartedAt: null } : n));
+      pushLog(`error ${id.slice(0, 6)}: ${err.message}`, 'error', { nodeId: id });
+      showToast('Error: ' + err.message);
+    }
+  }, [config, showToast, pushLog]);
+
+  // ---- Connection ----
+  const handleConnect = useCallback((nodeId, portType) => {
+    if (portType === 'out') { setConnecting(nodeId); }
+    else if (portType === 'in' && connecting && connecting !== nodeId) {
+      const exists = edgesRef.current.some(e => e.from === connecting && e.to === nodeId);
+      if (!exists) {
+        const edge = { id: genId(), from: connecting, to: nodeId };
+        if (IS_SERVER) {
+          fetch(`${API_BASE}/edges`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edge) });
+        }
+        setEdges(prev => [...prev, edge]);
+      }
+      setConnecting(null);
+    }
+  }, [connecting]);
+
+  // ---- Pan & Zoom ----
+  const handleWheel = useCallback((ev) => {
+    ev.preventDefault();
+    const delta = ev.deltaY > 0 ? 0.9 : 1.1;
+    const newZoom = clamp(zoom * delta, 0.1, 3);
+    const rect = canvasRef.current.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    setPan(p => ({ x: mx - (mx - p.x) * (newZoom / zoom), y: my - (my - p.y) * (newZoom / zoom) }));
+    setZoom(newZoom);
+  }, [zoom]);
+
+  const handleCanvasMouseDown = useCallback((ev) => {
+    if (ev.target === canvasRef.current || ev.target.id === 'canvas-inner' || ev.target.tagName === 'svg') {
+      setSelected(null); setConnecting(null); setPanning(true);
+      panStart.current = { x: ev.clientX, y: ev.clientY, panX: pan.x, panY: pan.y };
+    }
+  }, [pan]);
+
+  const handleNodeDragStart = useCallback((ev, nodeId) => {
+    const node = nodesRef.current.find(n => n.id === nodeId);
+    if (!node) return;
+    setDragging(nodeId); setSelected(nodeId);
+    dragStart.current = { x: ev.clientX, y: ev.clientY, nodeX: node.x, nodeY: node.y };
+  }, []);
+
+  const handleMouseMove = useCallback((ev) => {
+    if (panning) {
+      setPan({ x: panStart.current.panX + (ev.clientX - panStart.current.x), y: panStart.current.panY + (ev.clientY - panStart.current.y) });
+    } else if (dragging) {
+      const dx = (ev.clientX - dragStart.current.x) / zoom;
+      const dy = (ev.clientY - dragStart.current.y) / zoom;
+      setNodes(prev => prev.map(n => n.id === dragging ? { ...n, x: dragStart.current.nodeX + dx, y: dragStart.current.nodeY + dy } : n));
+    }
+  }, [panning, dragging, zoom]);
+
+  const handleMouseUp = useCallback(() => { setPanning(false); setDragging(null); }, []);
+
+  const handleContextMenu = useCallback((ev) => {
+    ev.preventDefault();
+    setContextMenu({ x: ev.clientX, y: ev.clientY, canvasX: (ev.clientX - pan.x) / zoom, canvasY: (ev.clientY - pan.y) / zoom });
+  }, [pan, zoom]);
+
+  // ---- Keyboard ----
+  useEffect(() => {
+    const handler = (ev) => {
+      const inInput = document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA';
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && selected && !inInput) deleteNode(selected);
+      if (ev.key === 'Escape') { setContextMenu(null); setConnecting(null); setSettingsOpen(false); setShowHelp(false); }
+      if ((ev.metaKey || ev.ctrlKey) && ev.key === ',') { ev.preventDefault(); setSettingsOpen(s => !s); }
+      if (ev.key === '?' && !inInput) setShowHelp(s => !s);
+      if (ev.key === '0' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); setZoom(1); setPan({ x: 0, y: 0 }); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [selected, deleteNode]);
+
+  // ---- Edge paths ----
+  const edgePaths = useMemo(() => {
+    return edges.map(edge => {
+      const from = nodes.find(n => n.id === edge.from);
+      const to = nodes.find(n => n.id === edge.to);
+      if (!from || !to) return null;
+      const fromX = from.x + 320, fromY = from.y + 60;
+      const toX = to.x, toY = to.y + 60;
+      const cpX = Math.abs(toX - fromX) * 0.5;
+      const isActive = to.loading;
+      return { id: edge.id, d: `M${fromX},${fromY} C${fromX + cpX},${fromY} ${toX - cpX},${toY} ${toX},${toY}`, active: isActive };
+    }).filter(Boolean);
+  }, [edges, nodes]);
+
+  // ---- Minimap ----
+  const minimapData = useMemo(() => {
+    if (!nodes.length) return { nodes: [], viewport: null };
+    const minX = Math.min(...nodes.map(n => n.x));
+    const maxX = Math.max(...nodes.map(n => n.x + 320));
+    const minY = Math.min(...nodes.map(n => n.y));
+    const maxY = Math.max(...nodes.map(n => n.y + 200));
+    const w = maxX - minX + 100 || 1;
+    const h = maxY - minY + 100 || 1;
+    const scale = Math.min(170 / w, 110 / h);
+    return {
+      nodes: nodes.map(n => ({ x: (n.x - minX + 50) * scale + 5, y: (n.y - minY + 50) * scale + 5, w: 320 * scale, h: 20 * scale })),
+      viewport: { x: (-pan.x / zoom - minX + 50) * scale + 5, y: (-pan.y / zoom - minY + 50) * scale + 5, w: (window.innerWidth / zoom) * scale, h: (window.innerHeight / zoom) * scale },
+    };
+  }, [nodes, pan, zoom]);
+
+  // ---- Export/Import ----
+  const exportJSON = useCallback(() => {
+    const blob = new Blob([JSON.stringify({ nodes, edges }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ideaweave-canvas.json'; a.click();
+    showToast('Canvas exported!');
+  }, [nodes, edges, showToast]);
+
+  const importJSON = useCallback(() => {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = '.json';
+    input.onchange = (ev) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try { const d = JSON.parse(e.target.result); setNodes(d.nodes || []); setEdges(d.edges || []); showToast('Imported!'); }
+        catch(err) { showToast('Invalid file'); }
+      };
+      reader.readAsText(ev.target.files[0]);
+    };
+    input.click();
+  }, [showToast]);
+
+  // ---- Render ----
+  return e('div', null,
+    e('div', { id: 'canvas', ref: canvasRef, className: panning ? 'grabbing' : '',
+      style: {
+        backgroundColor: 'var(--bg)',
+        backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.055) 1px, transparent 1px)',
+        backgroundSize: `${26 * zoom}px ${26 * zoom}px`,
+        backgroundPosition: `${pan.x}px ${pan.y}px`,
+      },
+      onMouseDown: handleCanvasMouseDown, onMouseMove: handleMouseMove, onMouseUp: handleMouseUp,
+      onWheel: handleWheel, onContextMenu: handleContextMenu, onClick: () => setContextMenu(null) },
+      e('div', { id: 'canvas-inner', style: { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` } },
+        e('svg', { id: 'connections-svg', xmlns: 'http://www.w3.org/2000/svg' },
+          edgePaths.map(ep => e('path', { key: ep.id, d: ep.d, className: `connection-line ${ep.active ? 'active' : ''}` })),
+        ),
+        nodes.map(node => e(CanvasNode, {
+          key: node.id, node, selected: selected === node.id,
+          onSelect: setSelected, onDragStart: handleNodeDragStart, onUpdate: updateNode,
+          onDelete: deleteNode, onBranch: branchNode, onConnect: handleConnect, onFanOut: fanOut,
+        })),
+      ),
+    ),
+
+    e('div', { id: 'zoom-indicator', className: 'pill' }, `${Math.round(zoom * 100)}%`),
+
+    // Agent connection status
+    IS_SERVER && e('div', { id: 'agent-status', className: 'pill' },
+      e('span', { className: `status-dot ${wsConnected ? 'connected' : 'disconnected'}` }),
+      wsConnected ? 'Agent connected' : 'Reconnecting...',
+    ),
+
+    // Live activity log
+    logOpen && e('div', { id: 'logpanel' },
+      e('div', { className: 'logpanel-head' },
+        e(Icon, { name: 'activity', size: 15 }), 'Activity',
+        e('span', { className: 'spacer' }),
+        logs.length > 0 && e('button', { onClick: () => setLogs([]) }, 'clear'),
+        e('button', { title: 'Close', onClick: () => setLogOpen(false) }, e(Icon, { name: 'x', size: 14 })),
+      ),
+      e('div', { className: 'logpanel-body', ref: logBodyRef },
+        logs.length === 0
+          ? e('div', { className: 'log-empty' }, 'No activity yet — generate a node to see live logs.')
+          : logs.map((l, i) => e('div', { key: i, className: `log-row lv-${l.level || 'info'}` },
+              e('span', { className: 'log-time' }, fmtTime(l.ts)),
+              e('span', { className: 'log-msg' }, l.message),
+            )),
+      ),
+    ),
+
+    nodes.length > 0 && e('div', { id: 'minimap' },
+      minimapData.nodes.map((n, i) => e('div', { key: i, className: 'minimap-node', style: { left: n.x, top: n.y, width: n.w, height: n.h } })),
+      minimapData.viewport && e('div', { className: 'minimap-viewport', style: { left: minimapData.viewport.x, top: minimapData.viewport.y, width: minimapData.viewport.w, height: minimapData.viewport.h } }),
+    ),
+
+    // Toolbar
+    e('div', { id: 'toolbar' },
+      e('div', { id: 'brand' }, e(Icon, { name: 'waypoints', size: 17 }), 'IdeaWeave'),
+      e('div', { className: 'toolbar-divider' }),
+      e('button', { className: 'toolbar-btn', onClick: () => addNode('idea', (-pan.x + 400) / zoom, (-pan.y + 300) / zoom) }, e(Icon, { name: 'lightbulb', size: 16 }), 'Idea'),
+      e('button', { className: 'toolbar-btn', onClick: () => addNode('text', (-pan.x + 400) / zoom, (-pan.y + 300) / zoom) }, e(Icon, { name: 'type', size: 16 }), 'Text'),
+      e('button', { className: 'toolbar-btn', onClick: () => addNode('image', (-pan.x + 400) / zoom, (-pan.y + 300) / zoom) }, e(Icon, { name: 'image', size: 16 }), 'Image'),
+      e('div', { className: 'toolbar-divider' }),
+      e('button', { className: 'toolbar-btn', onClick: () => addNode('social', (-pan.x + 400) / zoom, (-pan.y + 300) / zoom) }, e(Icon, { name: 'social', size: 16 }), 'Social'),
+      e('button', { className: 'toolbar-btn', onClick: () => addNode('blog', (-pan.x + 400) / zoom, (-pan.y + 300) / zoom) }, e(Icon, { name: 'blog', size: 16 }), 'Blog'),
+      e('div', { className: 'toolbar-divider' }),
+      e('button', { className: 'toolbar-btn icon-only', title: 'Export canvas', onClick: exportJSON }, e(Icon, { name: 'download', size: 16 })),
+      e('button', { className: 'toolbar-btn icon-only', title: 'Import canvas', onClick: importJSON }, e(Icon, { name: 'upload', size: 16 })),
+      e('button', { className: `toolbar-btn icon-only ${logOpen ? 'live-on' : ''}`, title: 'Activity log', onClick: () => setLogOpen(o => !o) }, e(Icon, { name: 'activity', size: 16 })),
+      e('button', { className: 'toolbar-btn icon-only', title: 'Settings (⌘,)', onClick: () => setSettingsOpen(s => !s) }, e(Icon, { name: 'settings', size: 16 })),
+      e('button', { className: 'toolbar-btn icon-only', title: 'Help (?)', onClick: () => setShowHelp(true) }, e(Icon, { name: 'help', size: 16 })),
+    ),
+
+    // Context menu
+    contextMenu && e('div', { className: 'context-menu', style: { left: contextMenu.x, top: contextMenu.y }, onClick: () => setContextMenu(null) },
+      e('div', { className: 'context-item', onClick: () => addNode('idea', contextMenu.canvasX, contextMenu.canvasY) }, e(Icon, { name: 'lightbulb', size: 15 }), 'New Idea'),
+      e('div', { className: 'context-item', onClick: () => addNode('text', contextMenu.canvasX, contextMenu.canvasY) }, e(Icon, { name: 'type', size: 15 }), 'Text Prompt'),
+      e('div', { className: 'context-item', onClick: () => addNode('image', contextMenu.canvasX, contextMenu.canvasY) }, e(Icon, { name: 'image', size: 15 }), 'Image Prompt'),
+      e('div', { className: 'context-sep' }),
+      e('div', { className: 'context-item', onClick: () => addNode('social', contextMenu.canvasX, contextMenu.canvasY) }, e(Icon, { name: 'social', size: 15 }), 'Social Post'),
+      e('div', { className: 'context-item', onClick: () => addNode('blog', contextMenu.canvasX, contextMenu.canvasY) }, e(Icon, { name: 'blog', size: 15 }), 'Blog Post'),
+    ),
+
+    // Settings
+    e('div', { id: 'settings-panel', className: settingsOpen ? 'open' : '' },
+      e('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+        e('div', { className: 'settings-title' }, 'Settings'),
+        e('button', { className: 'node-btn', onClick: () => setSettingsOpen(false) }, e(Icon, { name: 'x', size: 17 })),
+      ),
+      e('div', { className: 'setting-group' },
+        e('div', { className: 'setting-label' }, 'Text Provider'),
+        e('select', { className: 'setting-select', value: config.provider,
+          onChange: (ev) => { const v = ev.target.value; setConfig(c => ({ ...c, provider: v })); if (IS_SERVER) fetch(`${API_BASE}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: v }) }); } },
+          e('option', { value: 'openclaw' }, 'OpenClaw (local agent)'),
+          e('option', { value: 'anthropic' }, 'Anthropic (Claude)'),
+          e('option', { value: 'openai' }, 'OpenAI (GPT)'),
+          e('option', { value: 'ollama' }, 'Ollama (Local)'),
+        ),
+      ),
+      config.provider === 'openclaw' && e('div', { className: 'setting-group', style: { display: 'flex', gap: 10, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.6, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 9, padding: '11px 12px' } },
+        e(Icon, { name: 'waypoints', size: 16, style: { color: 'var(--accent)', marginTop: 2 } }),
+        e('span', null, IS_SERVER
+          ? 'Generation runs through your local OpenClaw agent — no API key needed. It uses your OpenClaw gateway when it’s running (~5s); otherwise it falls back to a slower local cold-start (~100s). For speed, run: openclaw gateway run'
+          : 'OpenClaw needs the local server: start IdeaWeave with node server.js and open the served URL (it can’t run from a file:// page).'),
+      ),
+      (config.provider !== 'ollama' && config.provider !== 'openclaw') && e('div', { className: 'setting-group' },
+        e('div', { className: 'setting-label' }, 'API Key'),
+        e('input', { className: 'setting-input', type: 'password', value: config.apiKey,
+          placeholder: config.provider === 'anthropic' ? 'sk-ant-...' : 'sk-...',
+          onChange: (ev) => { const v = ev.target.value; setConfig(c => ({ ...c, apiKey: v })); if (IS_SERVER) fetch(`${API_BASE}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey: v }) }); },
+        }),
+      ),
+      config.provider === 'openclaw'
+        ? e('div', { className: 'setting-group' },
+            e('div', { className: 'setting-label' }, 'Model (optional)'),
+            e('input', { className: 'setting-input', value: config.openclawModel || '', placeholder: "blank = your agent’s default (e.g. moonshot/kimi-k2.6)",
+              onChange: (ev) => { const v = ev.target.value; setConfig(c => ({ ...c, openclawModel: v })); if (IS_SERVER) fetch(`${API_BASE}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ openclawModel: v }) }); },
+            }),
+          )
+        : e('div', { className: 'setting-group' },
+            e('div', { className: 'setting-label' }, 'Model'),
+            e('input', { className: 'setting-input', value: config.model, placeholder: 'Model name',
+              onChange: (ev) => { const v = ev.target.value; setConfig(c => ({ ...c, model: v })); if (IS_SERVER) fetch(`${API_BASE}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: v }) }); },
+            }),
+          ),
+      config.provider === 'ollama' && e('div', { className: 'setting-group' },
+        e('div', { className: 'setting-label' }, 'Ollama URL'),
+        e('input', { className: 'setting-input', value: config.ollamaUrl, placeholder: 'http://localhost:11434',
+          onChange: (ev) => setConfig(c => ({ ...c, ollamaUrl: ev.target.value })),
+        }),
+      ),
+      config.provider !== 'openclaw' && e('div', { style: { borderTop: '1px solid var(--border)', margin: '20px 0', paddingTop: 20 } }),
+      config.provider !== 'openclaw' && e('div', { className: 'setting-group' },
+        e('div', { className: 'setting-label' }, 'Image Generation (OpenAI DALL-E)'),
+        e('input', { className: 'setting-input', type: 'password', value: config.imageApiKey,
+          placeholder: 'OpenAI API key for DALL-E (sk-...)',
+          onChange: (ev) => { const v = ev.target.value; setConfig(c => ({ ...c, imageApiKey: v })); if (IS_SERVER) fetch(`${API_BASE}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageApiKey: v }) }); },
+        }),
+      ),
+      IS_SERVER && e('div', { style: { borderTop: '1px solid var(--border)', margin: '20px 0', paddingTop: 20 } },
+        e('div', { className: 'setting-label' }, 'Agent API'),
+        e('p', { style: { fontSize: 12, color: 'var(--text-dim)', marginTop: 6 } }, `REST: ${API_BASE}`),
+        e('p', { style: { fontSize: 12, color: 'var(--text-dim)', marginTop: 4 } }, `WebSocket: ${WS_URL}`),
+        e('p', { style: { fontSize: 12, color: 'var(--text-dim)', marginTop: 4 } }, `Schema: ${API_BASE}/schema`),
+      ),
+    ),
+
+    // Help
+    showHelp && e('div', { id: 'help-overlay', onClick: () => setShowHelp(false) },
+      e('div', { className: 'help-card', onClick: (ev) => ev.stopPropagation() },
+        e('h2', null, e(Icon, { name: 'waypoints', size: 22 }), 'IdeaWeave'),
+        e('h3', null, 'Canvas Controls'),
+        e('p', null, e('kbd', null, 'Scroll'), ' zoom · ', e('kbd', null, 'Drag'), ' pan · ', e('kbd', null, 'Right-click'), ' add node'),
+        e('p', null, e('kbd', null, '⌘,'), ' Settings · ', e('kbd', null, 'Del'), ' Delete · ', e('kbd', null, '⌘0'), ' Reset view'),
+
+        e('h3', null, 'Multi-Branch Generation'),
+        e('p', null, 'Click the ', e(Icon, { name: 'sparkles', size: 14, style: { color: 'var(--accent)' } }), ' button on any node to fan out multiple variations at once. Set the count (2–10) with the number input next to it. All variations generate in parallel.'),
+        e('p', null, 'Parent context flows automatically — children inherit the output/prompt from connected parents.'),
+
+        e('h3', null, 'Node Types'),
+        e('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', margin: '4px 0 4px' } },
+          [['idea', 'Freeform notes'], ['text', 'AI text'], ['image', 'AI image'], ['social', 'Social posts'], ['blog', 'Blog content']].map(([t, desc]) =>
+            e('div', { key: t, style: { display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, color: 'var(--text-dim)' } },
+              e('span', { className: `node-type-badge badge-${t}` }, e(Icon, { name: TYPE_ICON[t], size: 14 })),
+              e('span', { className: 'node-type-badge', style: { fontFamily: 'var(--font)', textTransform: 'none', letterSpacing: 0, fontSize: 13 } }, desc),
+            )
+          ),
+        ),
+
+        IS_SERVER && e('h3', null, 'Agent API'),
+        IS_SERVER && e('p', null, 'Agents can control this canvas via REST or WebSocket:'),
+        IS_SERVER && e('code', null, `# Fan out 5 tweet variations\ncurl -X POST ${location.origin}/api/fan-out \\\n  -H "Content-Type: application/json" \\\n  -d '{"prompt":"Write a tweet about AI","count":5,"type":"social"}'`),
+        IS_SERVER && e('code', null, `# Create a node and generate\ncurl -X POST ${location.origin}/api/nodes \\\n  -d '{"type":"blog","prompt":"Write about prompt engineering"}'\ncurl -X POST ${location.origin}/api/nodes/NODE_ID/generate`),
+
+        e('button', { className: 'gen-btn gen-btn-primary', style: { marginTop: 16, width: '100%' }, onClick: () => setShowHelp(false) }, 'Got it!'),
+      ),
+    ),
+
+    toast && e('div', { className: 'toast' }, toast),
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(e(App));
+</script>
+</body>
+</html>
